@@ -1,158 +1,227 @@
+// logcat merges log files into one stream, ordered by the timestamp on each line.
+//
+// It finds the timestamp format of each file by itself (ISO 8601, Apache, syslog and others),
+// or takes one with --format. Lines without a timestamp stay with the line above them.
 package main
 
 import (
-	"bufio"
-	"container/heap"
+	"compress/gzip"
+	"errors"
+	"flag"
 	"fmt"
-	"github.com/duanemay/logcat/model"
-	"github.com/golang-module/carbon/v2"
-	"github.com/urfave/cli/v2"
-	"log"
+	"io"
 	"os"
 	"regexp"
+	"strings"
+	"time"
+
+	"github.com/duanemay/logcat/internal/merge"
+	"github.com/duanemay/logcat/internal/stamp"
 )
 
-const channelBuffer = 10
+var version = "dev"
 
-var dateTimeFormatRegEx *regexp.Regexp
-var err error
-var showFileNames = false
-var showLineNumbers = false
-var showTimestamps = false
+const usage = `logcat: merge log files into one stream, ordered by the timestamp on each line
+
+Usage:
+  logcat [options] file...
+  some-command | logcat [options] - other.log
+
+Each file must already be in time order, as log files are. Lines without a timestamp
+(stack traces, wrapped text) stay with the line above them. Lines with the same time
+keep the order of the files on the command line. Files ending in .gz are read as is.
+A file named - is standard input.
+
+Options:
+  -H, --with-filename     print the file name before each line
+  -n, --line-number       print file:line before each line
+  -t, --with-timestamp    print the time used for sorting before each line
+  -f, --format FORMAT     timestamp format for every file, or FILE=FORMAT for one
+                          file (repeat it for more). FORMAT is a preset name or a
+                          strftime pattern such as "%d.%m.%Y %H:%M:%S"
+      --tz ZONE           zone for timestamps that have none, such as UTC or
+                          America/Detroit (default: this computer's zone)
+  -v, --version           print the version
+  -h, --help              show this help
+
+Presets (found by themselves when --format is not given):
+  iso      2022-06-11T18:16:23.123Z, 2022-06-11 18:16:23,123 (logback, log4j)
+  slash    2022/06/11 18:16:23
+  apache   [11/Jun/2022:18:16:23 -0400]
+  us       06/11/2022 18:16:23
+  syslog   Jun 11 18:16:23 (year from the file's date)
+  epoch    1654985783 or 1654985783.123 at the start of the line
+  epochms  1654985783123 at the start of the line
+
+Pattern codes: %Y %y %m %d %e %b %H %I %M %S %f %p %z %Z %s %%
+
+Examples:
+  logcat app.log db.log
+  logcat -Hn api-*.log
+  logcat -f /var/log/syslog=syslog /var/log/syslog app.log
+`
+
+type config struct {
+	out      merge.Output
+	global   *stamp.Format
+	perFile  map[string]*stamp.Format
+	loc      *time.Location
+	files    []string
+	showVers bool
+}
+
+type formats []string
+
+func (f *formats) String() string     { return strings.Join(*f, ",") }
+func (f *formats) Set(v string) error { *f = append(*f, v); return nil }
+
+var shortRun = regexp.MustCompile(`^-[Hntvh]{2,}$`)
+
+// expandShort turns -Hn into -H -n.
+func expandShort(args []string) []string {
+	var out []string
+	for i, a := range args {
+		if a == "--" {
+			return append(out, args[i:]...)
+		}
+		if shortRun.MatchString(a) {
+			for _, c := range a[1:] {
+				out = append(out, "-"+string(c))
+			}
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func parseArgs(args []string, stderr io.Writer) (config, error) {
+	c := config{perFile: map[string]*stamp.Format{}}
+	fs := flag.NewFlagSet("logcat", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { io.WriteString(stderr, usage) }
+	for _, n := range []string{"H", "with-filename"} {
+		fs.BoolVar(&c.out.FileName, n, false, "")
+	}
+	for _, n := range []string{"n", "line-number"} {
+		fs.BoolVar(&c.out.LineNum, n, false, "")
+	}
+	for _, n := range []string{"t", "with-timestamp"} {
+		fs.BoolVar(&c.out.Timestamp, n, false, "")
+	}
+	var fmts formats
+	for _, n := range []string{"f", "format"} {
+		fs.Var(&fmts, n, "")
+	}
+	var tz string
+	fs.StringVar(&tz, "tz", "", "")
+	for _, n := range []string{"v", "version"} {
+		fs.BoolVar(&c.showVers, n, false, "")
+	}
+	if err := fs.Parse(expandShort(args)); err != nil {
+		return c, err
+	}
+	c.files = fs.Args()
+	if c.showVers {
+		return c, nil
+	}
+	if len(c.files) == 0 {
+		return c, errors.New("no files given (use - for standard input)")
+	}
+
+	c.loc = time.Local
+	if tz != "" {
+		l, err := time.LoadLocation(tz)
+		if err != nil {
+			return c, fmt.Errorf("bad --tz %q: %v", tz, err)
+		}
+		c.loc = l
+	}
+
+	isFile := map[string]bool{}
+	for _, f := range c.files {
+		isFile[f] = true
+	}
+	for _, v := range fmts {
+		if name, pat, ok := strings.Cut(v, "="); ok && isFile[name] {
+			f, err := stamp.Parse(pat)
+			if err != nil {
+				return c, err
+			}
+			c.perFile[name] = &f
+			continue
+		}
+		if c.global != nil {
+			return c, fmt.Errorf("--format %q: only one format for all files; use FILE=FORMAT for the others", v)
+		}
+		f, err := stamp.Parse(v)
+		if err != nil {
+			return c, err
+		}
+		c.global = &f
+	}
+	return c, nil
+}
+
+func open(name string, stdin io.Reader) (io.Reader, func() error, int, error) {
+	year := time.Now().Year()
+	if name == "-" {
+		return stdin, func() error { return nil }, year, nil
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	if st, err := f.Stat(); err == nil {
+		year = st.ModTime().Year()
+	}
+	if strings.HasSuffix(name, ".gz") {
+		z, err := gzip.NewReader(f)
+		if err != nil {
+			f.Close()
+			return nil, nil, 0, fmt.Errorf("%s: %v", name, err)
+		}
+		return z, func() error { z.Close(); return f.Close() }, year, nil
+	}
+	return f, f.Close, year, nil
+}
+
+func run(c config, stdin io.Reader, stdout, stderr io.Writer) error {
+	var sources []*merge.Source
+	for _, name := range c.files {
+		r, closer, year, err := open(name, stdin)
+		if err != nil {
+			return err
+		}
+		defer closer()
+		format := c.global
+		if f, ok := c.perFile[name]; ok {
+			format = f
+		}
+		s := merge.NewSource(name, r, format, stamp.Options{Loc: c.loc, Year: year})
+		if !s.Found {
+			fmt.Fprintf(stderr, "logcat: %s: no timestamps found in the first lines; its lines go first (use --format to name one)\n", name)
+		}
+		sources = append(sources, s)
+	}
+	return merge.Merge(stdout, sources, c.out)
+}
 
 func main() {
-	dateTimeFormatRegEx, err = regexp.Compile(`(?:[1-9]\d{3}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1\d|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)|(?:0[13578]|1[02])-31)|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{3,9})?(?:Z|[+-][01]\d:[0-5]\d)`)
+	c, err := parseArgs(os.Args[1:], os.Stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
 	if err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, "logcat:", err)
+		os.Exit(2)
 	}
-
-	cli.VersionPrinter = func(cCtx *cli.Context) {
-		fmt.Printf("%s %s\n", cCtx.App.Name, cCtx.App.Version)
+	if c.showVers {
+		fmt.Println("logcat", version)
+		return
 	}
-
-	app := &cli.App{
-		HideHelpCommand:        true,
-		ArgsUsage:              "[files...]",
-		UseShortOptionHandling: true,
-		Version:                "v0.90.0",
-		Flags: []cli.Flag{
-			&cli.BoolFlag{
-				Name:    "with-filename",
-				Aliases: []string{"H"},
-				Usage:   "Print the file name for each line",
-				Value:   false,
-			},
-			&cli.BoolFlag{
-				Name:    "line-number",
-				Aliases: []string{"n"},
-				Usage:   "Prefix each line of output with the 1-based line number within its input file, assumes --with-filename",
-				Value:   false,
-			},
-			&cli.BoolFlag{
-				Name:    "with-timestamp",
-				Aliases: []string{"t"},
-				Usage:   "Print the Iso8601 timestamp used to merge sort each line",
-				Value:   false,
-			},
-		},
-		Name:  "logcat",
-		Usage: "Merge contents of multiple files, based on any datetime stamps on each line. This is useful for merging multiple log files, where each file may have been written to concurrently.",
-		Action: func(cCtx *cli.Context) error {
-			showFileNames = cCtx.Bool("with-filename")
-			if cCtx.Bool("line-number") {
-				showFileNames = true
-				showLineNumbers = true
-			}
-			showTimestamps = cCtx.Bool("with-timestamp")
-
-			orchestrator(cCtx.Args().Slice())
-			return nil
-		},
-	}
-
-	err = app.Run(os.Args)
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-func orchestrator(files []string) {
-	var channels []chan model.DatedLine
-
-	// open each file, and create a channel for each
-	for _, file := range files {
-		c := make(chan model.DatedLine, channelBuffer)
-		channels = append(channels, c)
-
-		go readFile(file, c)
-	}
-
-	// add the first line from each channel to the heap
-	pq := model.PriorityQueue{}
-	for _, c := range channels {
-		firstLine := <-c
-		heap.Push(&pq, &firstLine)
-	}
-
-	// while the heap is not empty, output the min line, and add the next line from the same channel
-	for pq.Len() > 0 {
-		item := heap.Pop(&pq).(*model.DatedLine)
-		outputLine(item)
-
-		nextItem, ok := <-item.Next
-		if ok {
-			for nextItem.DateTime.Lte(item.DateTime) {
-				outputLine(&nextItem)
-				nextItem, ok = <-item.Next
-			}
-			if ok {
-				heap.Push(&pq, &nextItem)
-			}
-		}
-
-	}
-}
-
-func outputLine(item *model.DatedLine) {
-	var output string
-	if showTimestamps {
-		output = item.DateTime.ToIso8601String() + " "
-	}
-	if showLineNumbers {
-		output += fmt.Sprintf("%s:%d ", item.File, item.LineNumber)
-	} else if showFileNames {
-		output += fmt.Sprintf("%s ", item.File)
-	}
-	fmt.Printf("%s%s\n", output, item.Line)
-}
-
-func readFile(file string, c chan model.DatedLine) {
-	f, err := os.Open(file)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	defer func() {
-		close(c)
-
-		err = f.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}()
-
-	lineNumber := 0
-	lastMatch := carbon.NewCarbon()
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := scanner.Text()
-		lineNumber++
-
-		indices := dateTimeFormatRegEx.FindStringIndex(line)
-		if indices != nil {
-			t := carbon.Parse(line[indices[0]:indices[1]])
-			lastMatch = t
-		}
-		c <- model.DatedLine{DateTime: lastMatch, File: f.Name(), Line: line, LineNumber: lineNumber, Next: c}
+	if err := run(c, os.Stdin, os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "logcat:", err)
+		os.Exit(1)
 	}
 }

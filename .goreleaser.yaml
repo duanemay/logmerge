@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Builds logcat and updates the cask in duanemay/homebrew-tap. Run by .github/workflows/release.yaml.
+version: 2
+project_name: logcat
+
+builds:
+  - main: .
+    binary: logcat
+    ldflags: -s -w -X main.version={{.Version}}
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: darwin
+        goarch: amd64   # Apple Silicon only
+
+archives:
+  - formats: [binary]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+
+homebrew_casks:
+  - name: logcat
+    repository:
+      owner: duanemay
+      name: homebrew-tap
+    binaries: [logcat]
+    homepage: https://github.com/duanemay/logcat
+    description: Merge log files into one stream, ordered by the timestamp on each line
+    hooks:
+      post:
+        # Clear the macOS quarantine flag on the unsigned binary.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}"]
+          end

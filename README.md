@@ -1,25 +1,99 @@
 # logcat
 
-This is a simple tool to merge multiple log files into one, by datetime stamps.
+Merge log files into one stream, ordered by the timestamp on each line.
 
-It uses a K-way merge algorithm, assuming the files were written to in time ascending order. Lines with no datetime stamp are assumed to have the same datetime stamp as the previous line. Lines without or with the same datetime stamp are written immediately after the line above it in the same file. This is to preserve output of things like stack traces.
+When a problem spans several services, each one writes its own log. `logcat` reads them all
+and prints every line in time order, so you can follow what happened across them.
+
+- **Finds the timestamp format by itself** for each file: ISO 8601 and RFC 3339, logback and
+  log4j (`2022-06-11 18:16:23,123`), Apache access logs, syslog, US dates, `2022/06/11`, and Unix
+  epoch seconds or milliseconds. Files can use different formats.
+- **Override it** with `--format`, for every file or for one file, using a preset name or a
+  strftime pattern.
+- **Keeps multi-line entries together.** A line with no timestamp (a stack trace, wrapped text)
+  stays with the line above it.
+- **Compares instants**, so `18:30-04:00` sorts after `22:00Z`. Timestamps with no zone use
+  `--tz`, or this computer's zone.
+- **Stable.** Lines with the same time keep the order of the files on the command line, and
+  lines from one file never change order.
+- Reads `.gz` files as they are, and `-` for standard input.
+- Streams: it holds one entry per file in memory, so file size doesn't matter.
+
+## Install
+
+```sh
+brew install duanemay/tap/logcat
+```
+
+Or download a binary from the [releases](https://github.com/duanemay/logcat/releases) page
+(macOS on Apple Silicon, Linux on amd64 and arm64), or build it with Go:
+
+```sh
+go install github.com/duanemay/logcat@latest
+```
 
 ## Usage
 
 ```
-NAME:
-   logcat - Merge contents of multiple files, based on any datetime stamps on each line. This is useful for merging multiple log files, where each file may have been written to concurrently.
+logcat [options] file...
+some-command | logcat [options] - other.log
 
-USAGE:
-   logcat [global options] [files...]
-
-VERSION:
-   v0.90.0
-
-GLOBAL OPTIONS:
-   --with-filename, -H   Print the file name for each line (default: false)
-   --line-number, -n     Prefix each line of output with the 1-based line number within its input file, assumes --with-filename (default: false)
-   --with-timestamp, -t  Print the Iso8601 timestamp used to merge sort each line (default: false)
-   --help, -h            show help (default: false)
-   --version, -v         print the version (default: false)
+  -H, --with-filename     print the file name before each line
+  -n, --line-number       print file:line before each line
+  -t, --with-timestamp    print the time used for sorting before each line
+  -f, --format FORMAT     timestamp format for every file, or FILE=FORMAT for one
+                          file (repeat it for more)
+      --tz ZONE           zone for timestamps that have none (default: local)
+  -v, --version           print the version
+  -h, --help              show this help
 ```
+
+Short flags combine: `-Hn` is `-H -n`.
+
+### Examples
+
+```sh
+logcat app.log db.log
+logcat -Hn api-*.log
+logcat -t app.log.1.gz app.log
+kubectl logs pod-a | logcat - pod-b.log
+logcat --tz UTC -f '/var/log/legacy.log=%d.%m.%Y %H:%M:%S' /var/log/legacy.log app.log
+```
+
+## Timestamp formats
+
+| Preset | Example |
+|---|---|
+| `iso` | `2022-06-11T18:16:23.123Z`, `2022-06-11 18:16:23,123`, `2022-06-11T18:16:23-0400` |
+| `slash` | `2022/06/11 18:16:23` |
+| `apache` | `[11/Jun/2022:18:16:23 -0400]` |
+| `us` | `06/11/2022 18:16:23` |
+| `syslog` | `Jun 11 18:16:23` (the year comes from the file's date) |
+| `epoch` | `1654985783` or `1654985783.123` at the start of the line |
+| `epochms` | `1654985783123` at the start of the line |
+
+Without `--format`, logcat reads the first 50 lines of each file and picks the preset that
+matches the most of them. If none matches, it says so, and that file's lines come out first.
+
+A pattern uses these codes: `%Y` (2022), `%y` (22), `%m`, `%d`, `%e` (day, may be space-padded),
+`%b` (Jun), `%H`, `%I` (12-hour), `%M`, `%S`, `%f` (fraction of a second), `%p` (AM/PM), `%z`
+(`-0400`, `-04:00` or `Z`), `%Z` (also `UTC`, `GMT`), `%s` (epoch seconds) and `%%`.
+
+## Development
+
+```sh
+make test       # gofmt check, go vet, go test -race
+make build      # target/logcat
+make snapshot   # local GoReleaser build into dist/, nothing published
+```
+
+Releases run from GitHub: **Actions > Release > Run workflow**, then pick patch, minor or
+major. The workflow tags the next version, builds the binaries with GoReleaser and updates the
+`logcat` cask in [duanemay/homebrew-tap](https://github.com/duanemay/homebrew-tap). It needs a
+`GH_PAT` secret that can push to this repo and to the tap.
+
+## History
+
+Started in Rust, rewritten in Go in 2022 as `mergeByDate`, and rebuilt in December 2026 as
+`logcat`: format detection, `--format`, no goroutines, and a fix for a line that the old merge
+could drop.
