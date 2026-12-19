@@ -1,4 +1,4 @@
-BINARY_NAME=mergeLogs
+BINARY_NAME=logcat
 VERSION?=0.99.0
 
 GOCMD=go

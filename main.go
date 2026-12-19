@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"container/heap"
 	"fmt"
-	"github.com/duanemay/mergeByDate/model"
+	"github.com/duanemay/logcat/model"
 	"github.com/golang-module/carbon/v2"
 	"github.com/urfave/cli/v2"
 	"log"
@@ -55,7 +55,7 @@ func main() {
 				Value:   false,
 			},
 		},
-		Name:  "mergeByDate",
+		Name:  "logcat",
 		Usage: "Merge contents of multiple files, based on any datetime stamps on each line. This is useful for merging multiple log files, where each file may have been written to concurrently.",
 		Action: func(cCtx *cli.Context) error {
 			showFileNames = cCtx.Bool("with-filename")

@@ -1,4 +1,4 @@
-# Log Merge 
+# logcat
 
 This is a simple tool to merge multiple log files into one, by datetime stamps.
 
@@ -8,10 +8,10 @@ It uses a K-way merge algorithm, assuming the files were written to in time asce
 
 ```
 NAME:
-   mergeByDate - Merge contents of multiple files, based on any datetime stamps on each line. This is useful for merging multiple log files, where each file may have been written to concurrently.
+   logcat - Merge contents of multiple files, based on any datetime stamps on each line. This is useful for merging multiple log files, where each file may have been written to concurrently.
 
 USAGE:
-   mergeByDate [global options] [files...]
+   logcat [global options] [files...]
 
 VERSION:
    v0.90.0

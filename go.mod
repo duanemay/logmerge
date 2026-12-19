@@ -1,4 +1,4 @@
-module github.com/duanemay/mergeByDate
+module github.com/duanemay/logcat
 
 go 1.23.2
 
