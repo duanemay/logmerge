@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go test ./...
+      - run: make test
       - name: Create tag
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}

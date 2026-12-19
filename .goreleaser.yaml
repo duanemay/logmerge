@@ -6,7 +6,7 @@ project_name: logcat
 builds:
   - main: .
     binary: logcat
-    ldflags: -s -w -X main.version={{.Version}}
+    ldflags: -s -w -X github.com/duanemay/logcat/cmd.version={{.Version}}
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux]

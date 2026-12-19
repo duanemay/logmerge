@@ -44,11 +44,25 @@ some-command | logcat [options] - other.log
   -f, --format FORMAT     timestamp format for every file, or FILE=FORMAT for one
                           file (repeat it for more)
       --tz ZONE           zone for timestamps that have none (default: local)
+      --config FILE       config file (default: .logcat here or in your home folder)
+      --verbose           say which format was found for each file
   -v, --version           print the version
   -h, --help              show this help
 ```
 
 Short flags combine: `-Hn` is `-H -n`.
+
+### Defaults
+
+Any flag can get a default from the environment, as `LOGCAT_` plus the flag name in capitals
+with `_` for `-`, or from a `.logcat` file in this folder or your home folder:
+
+```sh
+export LOGCAT_TZ=UTC
+# or, in ~/.logcat
+TZ=UTC
+WITH_FILENAME=true
+```
 
 ### Examples
 
@@ -81,8 +95,13 @@ A pattern uses these codes: `%Y` (2022), `%y` (22), `%m`, `%d`, `%e` (day, may b
 
 ## Development
 
+Built like chatgpt-cli: [cobra](https://github.com/spf13/cobra) and pflag for the command
+line, [viper](https://github.com/spf13/viper) for defaults from the environment or a config
+file, [logrus](https://github.com/sirupsen/logrus) for warnings, and tests in
+[Ginkgo](https://onsi.github.io/ginkgo/) and [Gomega](https://onsi.github.io/gomega/).
+
 ```sh
-make test       # gofmt check, go vet, go test -race
+make test       # gofmt check, go vet, Ginkgo suites with -race
 make build      # target/logcat
 make snapshot   # local GoReleaser build into dist/, nothing published
 ```
@@ -95,5 +114,5 @@ major. The workflow tags the next version, builds the binaries with GoReleaser a
 ## History
 
 Started in Rust, rewritten in Go in 2022 as `mergeByDate`, and rebuilt in December 2026 as
-`logcat`: format detection, `--format`, no goroutines, and a fix for a line that the old merge
+`logcat`: format detection, `--format`, cobra and Ginkgo, no goroutines, and a fix for a line that the old merge
 could drop.

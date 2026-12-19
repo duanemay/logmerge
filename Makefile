@@ -5,12 +5,12 @@ TARGET_DIR=target
 
 build: ## Build target/logcat
 	mkdir -p $(TARGET_DIR)
-	go build -ldflags "-X main.version=$$(git describe --tags --always --dirty)" -o $(TARGET_DIR)/$(BINARY_NAME) .
+	go build -ldflags "-X github.com/duanemay/logcat/cmd.version=$$(git describe --tags --always --dirty)" -o $(TARGET_DIR)/$(BINARY_NAME) .
 
-test: ## gofmt check, go vet and tests
+test: ## gofmt check, go vet and the Ginkgo suites
 	test -z "$$(gofmt -l .)"
 	go vet ./...
-	go test -race ./...
+	go run github.com/onsi/ginkgo/v2/ginkgo -r --race
 
 snapshot: ## Local GoReleaser build into dist/, no publishing
 	go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean

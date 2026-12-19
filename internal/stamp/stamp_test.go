@@ -1,109 +1,108 @@
-package stamp
+package stamp_test
 
 import (
-	"testing"
 	"time"
+
+	"github.com/duanemay/logcat/internal/stamp"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
-var opts = Options{Loc: time.UTC, Year: 2022}
-
-func TestPresets(t *testing.T) {
+var _ = Describe("Timestamps", func() {
+	opts := stamp.Options{Loc: time.UTC, Year: 2022}
 	want := time.Date(2022, 6, 11, 22, 16, 23, 0, time.UTC)
-	cases := []struct{ preset, line string }{
-		{"iso", "2022-06-11T22:16:23Z INFO started"},
-		{"iso", "2022-06-11T18:16:23-04:00 INFO started"},
-		{"iso", "2022-06-11 22:16:23 INFO started"},
-		{"iso", "[main] 2022-06-11T18:16:23-0400 started"},
-		{"slash", "2022/06/11 22:16:23 started"},
-		{"apache", `10.1.1.5 - - [11/Jun/2022:18:16:23 -0400] "GET / HTTP/1.1" 200`},
-		{"us", "06/11/2022 22:16:23 started"},
-		{"syslog", "Jun 11 22:16:23 host sshd[12]: hello"},
-		{"epoch", "1654985783 started"},
-		{"epochms", "1654985783000 started"},
-	}
-	for _, c := range cases {
-		f, _ := Preset(c.preset)
-		got, ok := f.Find(c.line, opts)
-		if !ok || !got.Equal(want) {
-			t.Errorf("%s %q: got %v %v, want %v", c.preset, c.line, got, ok, want)
-		}
-	}
-}
 
-func TestFractions(t *testing.T) {
-	f, _ := Preset("iso")
-	for line, ns := range map[string]int{
-		"2022-06-11 22:16:23,123 x":        123000000,
-		"2022-06-11T22:16:23.343432Z x":    343432000,
-		"2022-06-11T22:16:23.123456789Z x": 123456789,
-	} {
-		got, ok := f.Find(line, opts)
-		if !ok || got.Nanosecond() != ns {
-			t.Errorf("%q: got %d, want %d", line, got.Nanosecond(), ns)
-		}
-	}
-}
+	DescribeTable("presets find the time on a line",
+		func(preset, line string) {
+			f, ok := stamp.Preset(preset)
+			Ω(ok).To(BeTrue())
+			got, found := f.Find(line, opts)
+			Ω(found).To(BeTrue())
+			Ω(got).To(BeTemporally("==", want))
+		},
+		Entry("iso with Z", "iso", "2022-06-11T22:16:23Z INFO started"),
+		Entry("iso with offset", "iso", "2022-06-11T18:16:23-04:00 INFO started"),
+		Entry("iso with a space", "iso", "2022-06-11 22:16:23 INFO started"),
+		Entry("iso mid-line, offset without colon", "iso", "[main] 2022-06-11T18:16:23-0400 started"),
+		Entry("slash", "slash", "2022/06/11 22:16:23 started"),
+		Entry("apache", "apache", `10.1.1.5 - - [11/Jun/2022:18:16:23 -0400] "GET / HTTP/1.1" 200`),
+		Entry("us", "us", "06/11/2022 22:16:23 started"),
+		Entry("syslog", "syslog", "Jun 11 22:16:23 host sshd[12]: hello"),
+		Entry("epoch", "epoch", "1654985783 started"),
+		Entry("epochms", "epochms", "1654985783000 started"),
+	)
 
-func TestNoZoneUsesLoc(t *testing.T) {
-	ny, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		t.Skip("no zone data")
-	}
-	f, _ := Preset("iso")
-	got, _ := f.Find("2022-06-11 18:16:23 x", Options{Loc: ny})
-	if want := time.Date(2022, 6, 11, 22, 16, 23, 0, time.UTC); !got.Equal(want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
+	DescribeTable("fractions of a second",
+		func(line string, ns int) {
+			f, _ := stamp.Preset("iso")
+			got, ok := f.Find(line, opts)
+			Ω(ok).To(BeTrue())
+			Ω(got.Nanosecond()).To(Equal(ns))
+		},
+		Entry("logback comma", "2022-06-11 22:16:23,123 x", 123000000),
+		Entry("microseconds", "2022-06-11T22:16:23.343432Z x", 343432000),
+		Entry("nanoseconds", "2022-06-11T22:16:23.123456789Z x", 123456789),
+	)
 
-func TestNoMatch(t *testing.T) {
-	for _, p := range Presets {
-		if _, ok := p.Find("    at com.example.Foo.bar(Foo.java:42)", opts); ok {
-			t.Errorf("%s matched a stack trace line", p.Name)
-		}
-	}
-}
-
-func TestStrftime(t *testing.T) {
-	cases := []struct{ pattern, line string }{
-		{"%d.%m.%Y %H:%M:%S", "INFO 11.06.2022 22:16:23 started"},
-		{"%Y%m%d-%H%M%S", "20220611-221623 started"},
-		{"%b %e, %Y %I:%M:%S %p", "Jun 11, 2022 10:16:23 PM started"},
-		{"%y-%m-%d %H:%M:%S %z", "22-06-11 18:16:23 -0400 started"},
-		{"[%s]", "[1654985783] started"},
-	}
-	want := time.Date(2022, 6, 11, 22, 16, 23, 0, time.UTC)
-	for _, c := range cases {
-		f, err := Parse(c.pattern)
+	It("uses the given zone when the line has none", func() {
+		ny, err := time.LoadLocation("America/New_York")
 		if err != nil {
-			t.Fatalf("%q: %v", c.pattern, err)
+			Skip("no zone data")
 		}
-		got, ok := f.Find(c.line, opts)
-		if !ok || !got.Equal(want) {
-			t.Errorf("%q on %q: got %v %v, want %v", c.pattern, c.line, got, ok, want)
-		}
-	}
-}
+		f, _ := stamp.Preset("iso")
+		got, _ := f.Find("2022-06-11 18:16:23 x", stamp.Options{Loc: ny})
+		Ω(got).To(BeTemporally("==", want))
+	})
 
-func TestParseErrors(t *testing.T) {
-	for _, bad := range []string{"nosuchpreset", "%Y-%m-%d", "%Q %H", "%H %H", "%H %"} {
-		if _, err := Parse(bad); err == nil {
-			t.Errorf("Parse(%q) gave no error", bad)
+	It("finds nothing on a stack trace line", func() {
+		for _, p := range stamp.Presets {
+			_, ok := p.Find("    at com.example.Foo.bar(Foo.java:42)", opts)
+			Ω(ok).To(BeFalse(), p.Name)
 		}
-	}
-}
+	})
 
-func TestDetect(t *testing.T) {
-	lines := []string{
-		`10.1.1.5 - - [11/Jun/2022:18:16:23 -0400] "GET /a HTTP/1.1" 200`,
-		`10.1.1.5 - - [11/Jun/2022:18:16:24 -0400] "GET /b?d=2022-01-01T00:00:00Z HTTP/1.1" 200`,
-		`10.1.1.6 - - [11/Jun/2022:18:16:25 -0400] "GET /c HTTP/1.1" 200`,
-	}
-	f, ok := Detect(lines, opts)
-	if !ok || f.Name != "apache" {
-		t.Errorf("got %q %v, want apache", f.Name, ok)
-	}
-	if _, ok := Detect([]string{"hello", "world"}, opts); ok {
-		t.Error("found a format in lines with no dates")
-	}
-}
+	DescribeTable("strftime patterns",
+		func(pattern, line string) {
+			f, err := stamp.Parse(pattern)
+			Ω(err).ToNot(HaveOccurred())
+			got, ok := f.Find(line, opts)
+			Ω(ok).To(BeTrue())
+			Ω(got).To(BeTemporally("==", want))
+		},
+		Entry("European", "%d.%m.%Y %H:%M:%S", "INFO 11.06.2022 22:16:23 started"),
+		Entry("compact", "%Y%m%d-%H%M%S", "20220611-221623 started"),
+		Entry("12-hour", "%b %e, %Y %I:%M:%S %p", "Jun 11, 2022 10:16:23 PM started"),
+		Entry("two-digit year and zone", "%y-%m-%d %H:%M:%S %z", "22-06-11 18:16:23 -0400 started"),
+		Entry("epoch", "[%s]", "[1654985783] started"),
+	)
+
+	DescribeTable("bad formats are refused",
+		func(value string) {
+			_, err := stamp.Parse(value)
+			Ω(err).To(HaveOccurred())
+		},
+		Entry("unknown preset", "nosuchpreset"),
+		Entry("no time", "%Y-%m-%d"),
+		Entry("unknown code", "%Q %H"),
+		Entry("code twice", "%H %H"),
+		Entry("ends with %", "%H %"),
+	)
+
+	Describe("Detect", func() {
+		It("picks the preset that matches the most lines", func() {
+			f, ok := stamp.Detect([]string{
+				`10.1.1.5 - - [11/Jun/2022:18:16:23 -0400] "GET /a HTTP/1.1" 200`,
+				`10.1.1.5 - - [11/Jun/2022:18:16:24 -0400] "GET /b?d=2022-01-01T00:00:00Z HTTP/1.1" 200`,
+				`10.1.1.6 - - [11/Jun/2022:18:16:25 -0400] "GET /c HTTP/1.1" 200`,
+			}, opts)
+			Ω(ok).To(BeTrue())
+			Ω(f.Name).To(Equal("apache"))
+		})
+
+		It("finds nothing in lines without dates", func() {
+			_, ok := stamp.Detect([]string{"hello", "world"}, opts)
+			Ω(ok).To(BeFalse())
+		})
+	})
+})
