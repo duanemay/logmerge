@@ -1,8 +1,8 @@
 name: Release
 run-name: Release ${{ github.event.inputs.release_type }} version
 
-# Started by hand (Actions > Release > Run workflow). Tags the next version, builds logcat with
-# GoReleaser and updates the logcat cask in duanemay/homebrew-tap.
+# Started by hand (Actions > Release > Run workflow). Tags the next version, builds logmerge with
+# GoReleaser and updates the logmerge cask in duanemay/homebrew-tap.
 # Needs the GH_PAT secret: a token that can push to this repo and to duanemay/homebrew-tap.
 
 on:

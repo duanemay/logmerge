@@ -1,4 +1,4 @@
-// Package cmd is the logcat command line.
+// Package cmd is the logmerge command line.
 package cmd
 
 import (
@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duanemay/logcat/internal/merge"
-	"github.com/duanemay/logcat/internal/stamp"
+	"github.com/duanemay/logmerge/internal/merge"
+	"github.com/duanemay/logmerge/internal/stamp"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -39,19 +39,19 @@ Presets (found by themselves when --format is not given):
 
 Pattern codes: %Y %y %m %d %e %b %H %I %M %S %f %p %z %Z %s %%
 
-Defaults can be set in the environment (LOGCAT_TZ=UTC) or in a .logcat file
+Defaults can be set in the environment (LOGMERGE_TZ=UTC) or in a .logmerge file
 (TZ=UTC) in this folder or your home folder.`
 
-const examples = `  logcat app.log db.log
-  logcat -Hn api-*.log
-  kubectl logs pod-a | logcat - pod-b.log
-  logcat -f /var/log/syslog=syslog /var/log/syslog app.log`
+const examples = `  logmerge app.log db.log
+  logmerge -Hn api-*.log
+  kubectl logs pod-a | logmerge - pod-b.log
+  logmerge -f /var/log/syslog=syslog /var/log/syslog app.log`
 
-// NewRootCmd builds the logcat command.
+// NewRootCmd builds the logmerge command.
 func NewRootCmd() *cobra.Command {
 	flags := NewRootFlags()
 	c := &cobra.Command{
-		Use:               "logcat [flags] file...",
+		Use:               "logmerge [flags] file...",
 		Short:             "Merge log files into one stream, ordered by the timestamp on each line",
 		Long:              long,
 		Example:           examples,
@@ -63,7 +63,7 @@ func NewRootCmd() *cobra.Command {
 		},
 		SilenceUsage: true,
 	}
-	c.SetVersionTemplate("logcat {{.Version}}\n")
+	c.SetVersionTemplate("logmerge {{.Version}}\n")
 	flags.addFlags(c.Flags())
 	return c
 }
@@ -81,12 +81,12 @@ func initializeConfig(flags *RootFlags) func(cmd *cobra.Command, args []string) 
 		if flags.configFile != "" {
 			v.SetConfigFile(flags.configFile)
 		} else {
-			v.SetConfigName(".logcat")
+			v.SetConfigName(".logmerge")
 			v.AddConfigPath(".")
 			v.AddConfigPath("$HOME")
 		}
 		v.SetConfigType("env")
-		v.SetEnvPrefix("LOGCAT")
+		v.SetEnvPrefix("LOGMERGE")
 		v.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 		v.AutomaticEnv()
 		if err := v.ReadInConfig(); err != nil {

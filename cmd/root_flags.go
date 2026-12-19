@@ -18,7 +18,7 @@ func NewRootFlags() *RootFlags {
 }
 
 func (f *RootFlags) addFlags(fs *pflag.FlagSet) {
-	fs.StringVar(&f.configFile, "config", "", "config file (default: .logcat in this folder or your home folder)")
+	fs.StringVar(&f.configFile, "config", "", "config file (default: .logmerge in this folder or your home folder)")
 	fs.BoolVarP(&f.fileName, "with-filename", "H", false, "print the file name before each line")
 	fs.BoolVarP(&f.lineNumber, "line-number", "n", false, "print file:line before each line")
 	fs.BoolVarP(&f.timestamp, "with-timestamp", "t", false, "print the time used for sorting before each line")

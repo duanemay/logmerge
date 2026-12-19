@@ -1,8 +1,8 @@
-# logcat
+# logmerge
 
 Merge log files into one stream, ordered by the timestamp on each line.
 
-When a problem spans several services, each one writes its own log. `logcat` reads them all
+When a problem spans several services, each one writes its own log. `logmerge` reads them all
 and prints every line in time order, so you can follow what happened across them.
 
 - **Finds the timestamp format by itself** for each file: ISO 8601 and RFC 3339, logback and
@@ -22,21 +22,21 @@ and prints every line in time order, so you can follow what happened across them
 ## Install
 
 ```sh
-brew install duanemay/tap/logcat
+brew install duanemay/tap/logmerge
 ```
 
-Or download a binary from the [releases](https://github.com/duanemay/logcat/releases) page
+Or download a binary from the [releases](https://github.com/duanemay/logmerge/releases) page
 (macOS on Apple Silicon, Linux on amd64 and arm64), or build it with Go:
 
 ```sh
-go install github.com/duanemay/logcat@latest
+go install github.com/duanemay/logmerge@latest
 ```
 
 ## Usage
 
 ```
-logcat [options] file...
-some-command | logcat [options] - other.log
+logmerge [options] file...
+some-command | logmerge [options] - other.log
 
   -H, --with-filename     print the file name before each line
   -n, --line-number       print file:line before each line
@@ -44,7 +44,7 @@ some-command | logcat [options] - other.log
   -f, --format FORMAT     timestamp format for every file, or FILE=FORMAT for one
                           file (repeat it for more)
       --tz ZONE           zone for timestamps that have none (default: local)
-      --config FILE       config file (default: .logcat here or in your home folder)
+      --config FILE       config file (default: .logmerge here or in your home folder)
       --verbose           say which format was found for each file
   -v, --version           print the version
   -h, --help              show this help
@@ -54,12 +54,12 @@ Short flags combine: `-Hn` is `-H -n`.
 
 ### Defaults
 
-Any flag can get a default from the environment, as `LOGCAT_` plus the flag name in capitals
-with `_` for `-`, or from a `.logcat` file in this folder or your home folder:
+Any flag can get a default from the environment, as `LOGMERGE_` plus the flag name in capitals
+with `_` for `-`, or from a `.logmerge` file in this folder or your home folder:
 
 ```sh
-export LOGCAT_TZ=UTC
-# or, in ~/.logcat
+export LOGMERGE_TZ=UTC
+# or, in ~/.logmerge
 TZ=UTC
 WITH_FILENAME=true
 ```
@@ -67,11 +67,11 @@ WITH_FILENAME=true
 ### Examples
 
 ```sh
-logcat app.log db.log
-logcat -Hn api-*.log
-logcat -t app.log.1.gz app.log
-kubectl logs pod-a | logcat - pod-b.log
-logcat --tz UTC -f '/var/log/legacy.log=%d.%m.%Y %H:%M:%S' /var/log/legacy.log app.log
+logmerge app.log db.log
+logmerge -Hn api-*.log
+logmerge -t app.log.1.gz app.log
+kubectl logs pod-a | logmerge - pod-b.log
+logmerge --tz UTC -f '/var/log/legacy.log=%d.%m.%Y %H:%M:%S' /var/log/legacy.log app.log
 ```
 
 ## Timestamp formats
@@ -86,7 +86,7 @@ logcat --tz UTC -f '/var/log/legacy.log=%d.%m.%Y %H:%M:%S' /var/log/legacy.log a
 | `epoch` | `1654985783` or `1654985783.123` at the start of the line |
 | `epochms` | `1654985783123` at the start of the line |
 
-Without `--format`, logcat reads the first 50 lines of each file and picks the preset that
+Without `--format`, logmerge reads the first 50 lines of each file and picks the preset that
 matches the most of them. If none matches, it says so, and that file's lines come out first.
 
 A pattern uses these codes: `%Y` (2022), `%y` (22), `%m`, `%d`, `%e` (day, may be space-padded),
@@ -102,17 +102,17 @@ file, [logrus](https://github.com/sirupsen/logrus) for warnings, and tests in
 
 ```sh
 make test       # gofmt check, go vet, Ginkgo suites with -race
-make build      # target/logcat
+make build      # target/logmerge
 make snapshot   # local GoReleaser build into dist/, nothing published
 ```
 
 Releases run from GitHub: **Actions > Release > Run workflow**, then pick patch, minor or
 major. The workflow tags the next version, builds the binaries with GoReleaser and updates the
-`logcat` cask in [duanemay/homebrew-tap](https://github.com/duanemay/homebrew-tap). It needs a
+`logmerge` cask in [duanemay/homebrew-tap](https://github.com/duanemay/homebrew-tap). It needs a
 `GH_PAT` secret that can push to this repo and to the tap.
 
 ## History
 
 Started in Rust, rewritten in Go in 2022 as `mergeByDate`, and rebuilt in December 2026 as
-`logcat`: format detection, `--format`, cobra and Ginkgo, no goroutines, and a fix for a line that the old merge
+`logmerge`: format detection, `--format`, cobra and Ginkgo, no goroutines, and a fix for a line that the old merge
 could drop.

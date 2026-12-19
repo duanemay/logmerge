@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duanemay/logcat/internal/merge"
-	"github.com/duanemay/logcat/internal/stamp"
+	"github.com/duanemay/logmerge/internal/merge"
+	"github.com/duanemay/logmerge/internal/stamp"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

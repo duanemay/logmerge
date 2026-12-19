@@ -1,11 +1,11 @@
-BINARY_NAME=logcat
+BINARY_NAME=logmerge
 TARGET_DIR=target
 
 .PHONY: build test snapshot clean
 
-build: ## Build target/logcat
+build: ## Build target/logmerge
 	mkdir -p $(TARGET_DIR)
-	go build -ldflags "-X github.com/duanemay/logcat/cmd.version=$$(git describe --tags --always --dirty)" -o $(TARGET_DIR)/$(BINARY_NAME) .
+	go build -ldflags "-X github.com/duanemay/logmerge/cmd.version=$$(git describe --tags --always --dirty)" -o $(TARGET_DIR)/$(BINARY_NAME) .
 
 test: ## gofmt check, go vet and the Ginkgo suites
 	test -z "$$(gofmt -l .)"

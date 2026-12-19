@@ -6,13 +6,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/duanemay/logcat/cmd"
+	"github.com/duanemay/logmerge/cmd"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
-// execute runs logcat with args and stdin, and returns what it wrote to stdout and stderr.
+// execute runs logmerge with args and stdin, and returns what it wrote to stdout and stderr.
 func execute(args []string, stdin string) (string, string, error) {
 	c := cmd.NewRootCmd()
 	var out, errb bytes.Buffer
@@ -35,7 +35,7 @@ var _ = Describe("Root Command", func() {
 
 	BeforeEach(func() {
 		dir = GinkgoT().TempDir()
-		GinkgoT().Chdir(dir) // keep a .logcat file in the repo or home folder out of the tests
+		GinkgoT().Chdir(dir) // keep a .logmerge file in the repo or home folder out of the tests
 		GinkgoT().Setenv("HOME", dir)
 	})
 
@@ -51,7 +51,7 @@ var _ = Describe("Root Command", func() {
 	It("prints the version", func() {
 		out, _, err := execute([]string{"--version"}, "")
 		Ω(err).ToNot(HaveOccurred())
-		Ω(out).To(Equal("logcat 0.0.0-dev\n"))
+		Ω(out).To(Equal("logmerge 0.0.0-dev\n"))
 	})
 
 	It("needs at least one file", func() {
@@ -100,15 +100,15 @@ var _ = Describe("Root Command", func() {
 		Ω(errs).To(ContainSubstring("format syslog"))
 	})
 
-	It("takes the zone from LOGCAT_TZ", func() {
-		GinkgoT().Setenv("LOGCAT_TZ", "Nowhere/Land")
+	It("takes the zone from LOGMERGE_TZ", func() {
+		GinkgoT().Setenv("LOGMERGE_TZ", "Nowhere/Land")
 		a := write("a.log", "2022-06-11 10:00:00 x\n")
 		_, _, err := execute([]string{a}, "")
 		Ω(err).To(MatchError(ContainSubstring("Nowhere/Land")))
 	})
 
-	It("takes defaults from a .logcat file", func() {
-		Ω(os.WriteFile(filepath.Join(dir, ".logcat"), []byte("WITH_FILENAME=true\n"), 0o644)).To(Succeed())
+	It("takes defaults from a .logmerge file", func() {
+		Ω(os.WriteFile(filepath.Join(dir, ".logmerge"), []byte("WITH_FILENAME=true\n"), 0o644)).To(Succeed())
 		a := write("a.log", "2022-06-11T10:00:00Z a1\n")
 		out, _, err := execute([]string{a}, "")
 		Ω(err).ToNot(HaveOccurred())

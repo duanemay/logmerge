@@ -1,4 +1,4 @@
-module github.com/duanemay/logcat
+module github.com/duanemay/logmerge
 
 go 1.27.5
 

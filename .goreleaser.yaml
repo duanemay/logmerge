@@ -1,12 +1,12 @@
 # yaml-language-server: $schema=https://goreleaser.com/static/schema.json
-# Builds logcat and updates the cask in duanemay/homebrew-tap. Run by .github/workflows/release.yaml.
+# Builds logmerge and updates the cask in duanemay/homebrew-tap. Run by .github/workflows/release.yaml.
 version: 2
-project_name: logcat
+project_name: logmerge
 
 builds:
   - main: .
-    binary: logcat
-    ldflags: -s -w -X github.com/duanemay/logcat/cmd.version={{.Version}}
+    binary: logmerge
+    ldflags: -s -w -X github.com/duanemay/logmerge/cmd.version={{.Version}}
     env:
       - CGO_ENABLED=0
     goos: [darwin, linux]
@@ -26,12 +26,12 @@ changelog:
   sort: asc
 
 homebrew_casks:
-  - name: logcat
+  - name: logmerge
     repository:
       owner: duanemay
       name: homebrew-tap
-    binaries: [logcat]
-    homepage: https://github.com/duanemay/logcat
+    binaries: [logmerge]
+    homepage: https://github.com/duanemay/logmerge
     description: Merge log files into one stream, ordered by the timestamp on each line
     hooks:
       post:

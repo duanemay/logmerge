@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duanemay/logcat/internal/stamp"
+	"github.com/duanemay/logmerge/internal/stamp"
 )
 
 // detectLines is how many lines are read before choosing a file's timestamp format.

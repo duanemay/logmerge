@@ -1,10 +1,10 @@
-// logcat merges log files into one stream, ordered by the timestamp on each line.
+// logmerge merges log files into one stream, ordered by the timestamp on each line.
 package main
 
 import (
 	"os"
 
-	"github.com/duanemay/logcat/cmd"
+	"github.com/duanemay/logmerge/cmd"
 )
 
 func main() {
